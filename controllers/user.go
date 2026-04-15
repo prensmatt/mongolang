@@ -28,7 +28,7 @@ func (uc UserController) GetUser(w http.ResponseWriter, r *http.Request, p httpr
 
 	u := models.User{}
 
-	err := uc.Session.DB("mongolang").C("users").FindId(oid).One(&u)
+	err := uc.session.DB("mongolang").C("users").FindId(oid).One(&u)
 	if err != nil{
 		w.WriteHeader(404)
 		return
@@ -38,14 +38,29 @@ func (uc UserController) GetUser(w http.ResponseWriter, r *http.Request, p httpr
 	if err != nil{
 		fmt.Println(err)
 	}
-	
+
 	w.Header().Set("Content-Type","application/json")
 	w.WriteHeader(http.StatusOK)
 	fmt.Fprintf(w, "s\n", uj)
 }
 
-func (uc UserController) CreateUser(w http.ResponseWriter, r *http.Request){
+func (uc UserController) CreateUser(w http.ResponseWriter, r *http.Request, _ httprouter.Params){
+	u := models.User{}
 
+	json.NewDecoder(r.Body).Decode(&u)
+
+	u.ID = bson.NewObjectId()
+
+	uc.session.DB("mongolang").C("users").Insert(u)
+
+	uj, err := json.Marshal(u)
+	if err != nil{
+		fmt.Println(err)
+	}
+
+	w.Header().Set("Content-Type","application/json")
+	w.WriteHeader(http.StatusCreated)
+	fmt.Fprintf(w, "%s\n", uj)
 }
 
 func (uc UserController) DeleteUser(w http.ResponseWriter, r *http.Request, p httprouter.Params){

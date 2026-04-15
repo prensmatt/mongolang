@@ -1,31 +1,28 @@
 package main
 
-import(
-	"github.com/julienschmidt/httprouter"
-	"gopkg.in/mmgo.v2"
+import (
+	"log"
 	"net/http"
+
+	"github.com/julienschmidt/httprouter"
+	"github.com/prensmatt/mongolang/config"
 	"github.com/prensmatt/mongolang/controllers"
 )
 
-func main(){
-
-	r := httprouter.New()
-
-	uc := controllers.NewUserController(getSession())  //new user controller
-
-	r.GET("/user/:id", uc.GetUser)
-	r.POST("/user", uc.CreateUser)
-	r.DELETE("/user/:id", uc.DeleteUser)
-
-	http.ListenAndServe("localhost:9000", r)
-
-}
-
-
-func getSession() *mgo.Session{
-	s, err := mgo.Dial("mongodb://localhost:27107")
-	if err != nil{
-		panic(err)
+func main() {
+	_, err := config.ConnectDB()
+	if err != nil {
+		log.Fatal("MongoDB connection failed:", err)
 	}
-	return s
+
+	router := httprouter.New()
+
+	uc := controllers.NewUserController()
+
+	router.GET("/user/:id", uc.GetUser)
+	router.POST("/user", uc.CreateUser)
+	router.DELETE("/user/:id", uc.DeleteUser)
+
+	log.Println("Server running on :9000")
+	log.Fatal(http.ListenAndServe(":9000", router))
 }

@@ -1,68 +1,98 @@
 package controllers
 
-import(
-	"fmt"
+import (
+	"context"
 	"encoding/json"
-	"github.com/julienschmidt/httprouter"
-	"gopkg.in/mgo.v2"
-	"gopkg.in/mgo.v2/bson"
 	"net/http"
+	"time"
+
+	"github.com/julienschmidt/httprouter"
+	"github.com/prensmatt/mongolang/config"
+	"github.com/prensmatt/mongolang/models"
+	"go.mongodb.org/mongo-driver/bson"
+	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
-type UserController struct{
-	session *mgo.Session
+type UserController struct {
+	Collection string
 }
 
-func NewUserController(s *mgo.Session) *UserController{
-	return &UserController{s}
+func NewUserController() *UserController {
+	return &UserController{Collection: "users"}
 }
 
-func (uc UserController) GetUser(w http.ResponseWriter, r *http.Request, p httprouter.Params){
-	id := p.ByName("id")
+// GET USER
+func (uc UserController) GetUser(w http.ResponseWriter, r *http.Request, p httprouter.Params) {
+	idParam := p.ByName("id")
 
-	if !bson.IsObjectIndexIdHex(id){
+	id, err := primitive.ObjectIDFromHex(idParam)
+	if err != nil {
 		w.WriteHeader(http.StatusNotFound)
-	}
-
-	oid := bson.ObjectHex(id)
-
-	u := models.User{}
-
-	err := uc.session.DB("mongolang").C("users").FindId(oid).One(&u)
-	if err != nil{
-		w.WriteHeader(404)
 		return
 	}
 
-	uj, err := json.Marshal(u)   //user in json format
-	if err != nil{
-		fmt.Println(err)
+	collection := config.Client.Database("mongolang").Collection(uc.Collection)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	var user models.User
+
+	err = collection.FindOne(ctx, bson.M{"_id": id}).Decode(&user)
+	if err != nil {
+		w.WriteHeader(http.StatusNotFound)
+		return
 	}
 
-	w.Header().Set("Content-Type","application/json")
+	json.NewEncoder(w).Encode(user)
+}
+
+// CREATE USER
+func (uc UserController) CreateUser(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	var user models.User
+
+	if err := json.NewDecoder(r.Body).Decode(&user); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+
+	user.ID = primitive.NewObjectID()
+
+	collection := config.Client.Database("mongolang").Collection(uc.Collection)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	_, err := collection.InsertOne(ctx, user)
+	if err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+
+	json.NewEncoder(w).Encode(user)
+}
+
+// DELETE USER
+func (uc UserController) DeleteUser(w http.ResponseWriter, r *http.Request, p httprouter.Params) {
+	idParam := p.ByName("id")
+
+	id, err := primitive.ObjectIDFromHex(idParam)
+	if err != nil {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+
+	collection := config.Client.Database("mongolang").Collection(uc.Collection)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	_, err = collection.DeleteOne(ctx, bson.M{"_id": id})
+	if err != nil {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+
 	w.WriteHeader(http.StatusOK)
-	fmt.Fprintf(w, "s\n", uj)
-}
-
-func (uc UserController) CreateUser(w http.ResponseWriter, r *http.Request, _ httprouter.Params){
-	u := models.User{}
-
-	json.NewDecoder(r.Body).Decode(&u)
-
-	u.ID = bson.NewObjectId()
-
-	uc.session.DB("mongolang").C("users").Insert(u)
-
-	uj, err := json.Marshal(u)
-	if err != nil{
-		fmt.Println(err)
-	}
-
-	w.Header().Set("Content-Type","application/json")
-	w.WriteHeader(http.StatusCreated)
-	fmt.Fprintf(w, "%s\n", uj)
-}
-
-func (uc UserController) DeleteUser(w http.ResponseWriter, r *http.Request, p httprouter.Params){
-
+	w.Write([]byte("Deleted user"))
 }

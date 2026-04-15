@@ -4,6 +4,7 @@ import(
 	"github.com/julienschmidt/httprouter"
 	"gopkg.in/mmgo.v2"
 	"net/http"
+	"github.com/prensmatt/mongolang/controllers"
 )
 
 func main(){
@@ -17,7 +18,7 @@ func main(){
 	r.DELETE("/user/:id", uc.DeleteUser)
 
 	http.ListenAndServe("localhost:9000", r)
-	
+
 }
 
 
